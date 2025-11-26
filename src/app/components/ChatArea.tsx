@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { sendMessageToWebhook } from '../actions';
 
 interface ChatAreaProps {
   isSidebarOpen: boolean;
@@ -8,13 +9,22 @@ interface ChatAreaProps {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   setMessages: (
     messages: Array<{ role: 'user' | 'assistant'; content: string }> |
-    ((prev: Array<{ role: 'user' | 'assistant'; content: string }>) => Array<{ role: 'user' | 'assistant'; content: string }>)
+      ((prev: Array<{ role: 'user' | 'assistant'; content: string }>) => Array<{ role: 'user' | 'assistant'; content: string }>)
   ) => void;
 }
 
 export default function ChatArea({ isSidebarOpen, setIsSidebarOpen, messages, setMessages }: ChatAreaProps) {
   const [message, setMessage] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -24,19 +34,27 @@ export default function ChatArea({ isSidebarOpen, setIsSidebarOpen, messages, se
     }
   }, [message]);
 
-  const handleSend = () => {
+
+
+  const handleSend = async () => {
     if (message.trim()) {
       const userMessage = message;
       setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
       setMessage('');
 
-      // Simulate assistant response
-      setTimeout(() => {
+      try {
+        const response = await sendMessageToWebhook(userMessage);
         setMessages((prev) => [
           ...prev,
-          { role: 'assistant', content: 'This is a ChatGPT UI clone. The actual AI functionality is not implemented yet.' },
+          { role: 'assistant', content: typeof response === 'string' ? response : JSON.stringify(response) },
         ]);
-      }, 1000);
+      } catch (error) {
+        console.error('Failed to send message:', error);
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: 'Sorry, there was an error processing your message.' },
+        ]);
+      }
     }
   };
 
@@ -82,7 +100,7 @@ export default function ChatArea({ isSidebarOpen, setIsSidebarOpen, messages, se
 
                   {/* Message Content */}
                   <div className="max-w-xl space-y-2">
-                    <div className="text-gray-700 dark:text-gray-300 leading-relaxed">
+                    <div className="text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap">
                       {msg.content}
                     </div>
                   </div>
@@ -98,6 +116,7 @@ export default function ChatArea({ isSidebarOpen, setIsSidebarOpen, messages, se
                 </div>
               </div>
             ))}
+            <div ref={messagesEndRef} />
           </div>
         )}
       </div>
@@ -149,11 +168,10 @@ export default function ChatArea({ isSidebarOpen, setIsSidebarOpen, messages, se
               disabled={!message.trim()}
               aria-label="전송"
               data-testid="send-button"
-              className={`flex items-center justify-center w-9 h-9 rounded-lg transition-all duration-200 ${
-                message.trim()
-                  ? 'bg-white text-black hover:bg-gray-200'
-                  : 'bg-gray-600 text-gray-400 cursor-not-allowed'
-              }`}
+              className={`flex items-center justify-center w-9 h-9 rounded-lg transition-all duration-200 ${message.trim()
+                ? 'bg-white text-black hover:bg-gray-200'
+                : 'bg-gray-600 text-gray-400 cursor-not-allowed'
+                }`}
             >
               <svg
                 width="20"
